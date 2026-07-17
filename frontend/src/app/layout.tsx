@@ -79,8 +79,8 @@ export const metadata: Metadata = {
     },
   },
   icons: {
-    icon: "/logos/vbgs_ledger_notext.png",
-    shortcut: "/logos/vbgs_ledger_notext.png",
+    icon: "/favicon.ico",
+    shortcut: "/favicon.ico",
   },
 };
 

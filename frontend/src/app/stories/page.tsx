@@ -4,10 +4,12 @@ import { API_BASE_URL } from "@/lib/api";
 
 import { useState, useEffect } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { sanitizeHtml } from "@/lib/sanitize";
 
 interface Story {
   id: string;
+  slug: string;
   category: string;
   tag: string;
   title: string;
@@ -22,9 +24,10 @@ interface Story {
 
 interface RawBlog {
   id: string;
+  slug: string;
   title: string;
   excerpt: string | null;
-  content: string;
+  content?: string;
   createdAt: string;
   category?: { slug: string };
   author?: { name: string };
@@ -44,11 +47,12 @@ function mapBlog(b: RawBlog): Story {
   }
   return {
     id: b.id,
+    slug: b.slug,
     category: b.category?.slug || "education",
     tag: tagVal,
     title: b.title,
     excerpt: excerptVal,
-    body: b.content,
+    body: excerptVal,
     date: new Date(b.createdAt).toLocaleDateString("en-US", {
       day: "numeric",
       month: "long",
@@ -137,8 +141,9 @@ export default function StoriesPage() {
         ) : list.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {list.map((story) => (
-              <article
+              <Link
                 key={story.id}
+                href={`/stories/${story.slug}`}
                 className="group bg-white border border-line rounded-2xl overflow-hidden shadow-diffused hover:-translate-y-1 transition-transform duration-300 cursor-pointer flex flex-col"
               >
                 {/* Photo */}
@@ -176,7 +181,7 @@ export default function StoriesPage() {
                     <span>{story.date}</span>
                   </div>
                 </div>
-              </article>
+              </Link>
             ))}
           </div>
         ) : (

@@ -271,13 +271,38 @@ export class DonationsService {
     kind: string,
   ): string {
     return `
-      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2 style="color: #0f1f3d;">New donation received</h2>
-        <p style="color: #333; line-height: 1.6;">
-          <strong>${donorName}</strong> donated
-          <strong>₹${amount.toLocaleString('en-IN')}</strong> (${kind}).
-        </p>
-      </div>`;
+<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f7f9fa; padding: 40px 20px; color: #333333;">
+  <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e1e8ed; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);">
+    <div style="background-color: #0E1729; padding: 24px; text-align: center;">
+      <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-family: Georgia, serif; font-weight: 600; letter-spacing: 0.5px;">VBGS Admin Alert</h1>
+    </div>
+    
+    <div style="padding: 32px;">
+      <h2 style="color: #0E1729; font-size: 18px; margin-top: 0; margin-bottom: 16px; font-family: Georgia, serif; font-weight: 700;">New Donation Received</h2>
+      <p style="font-size: 15px; line-height: 1.6; color: #4A5568; margin-bottom: 24px;">
+        A new donation has been successfully recorded in the system. Details are listed below:
+      </p>
+      
+      <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 20px;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 14.5px;">
+          <tr>
+            <td style="padding: 6px 0; color: #718096; width: 40%;">Donor Name:</td>
+            <td style="padding: 6px 0; font-weight: 600; color: #0E1729;">${donorName}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; color: #718096;">Amount:</td>
+            <td style="padding: 6px 0; font-weight: 700; color: #10B981;">₹${amount.toLocaleString('en-IN')}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; color: #718096;">Type:</td>
+            <td style="padding: 6px 0; color: #0E1729; font-weight: 600;">${kind}</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+`;
   }
 
   // Sets up a real Razorpay recurring Subscription. The donor still has to

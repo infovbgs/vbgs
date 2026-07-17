@@ -21,11 +21,87 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login } = useAuth();
+  const { login, loginWithOtp } = useAuth();
   const [errorMsg, setErrorMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  // OTP Login States
+  const [loginMethod, setLoginMethod] = useState<"password" | "otp">("password");
+  const [otpStep, setOtpStep] = useState<"request" | "verify">("request");
+  const [otpEmail, setOtpEmail] = useState("");
+  const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
+  const [otpLoading, setOtpLoading] = useState(false);
+  const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  const handleOtpDigitChange = (value: string, index: number) => {
+    if (/^[0-9]?$/.test(value)) {
+      const nextDigits = [...otpDigits];
+      nextDigits[index] = value;
+      setOtpDigits(nextDigits);
+
+      if (value !== "" && index < 5) {
+        otpInputRefs.current[index + 1]?.focus();
+      }
+    }
+  };
+
+  const handleOtpDigitKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, index: number) => {
+    if (e.key === "Backspace" && otpDigits[index] === "" && index > 0) {
+      otpInputRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handleRequestOtpCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (otpLoading) return;
+    if (!otpEmail.trim()) return;
+    setOtpLoading(true);
+    setErrorMsg("");
+
+    try {
+      await apiFetch("/auth/otp/request", {
+        method: "POST",
+        body: JSON.stringify({ email: otpEmail.trim().toLowerCase() }),
+      });
+      setOtpStep("verify");
+      setTimeout(() => {
+        otpInputRefs.current[0]?.focus();
+      }, 50);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiError ? err.message : "Failed to send code. Check email and try again."
+      );
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleVerifyOtpAndLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (otpLoading) return;
+    const code = otpDigits.join("");
+    if (code.length < 6) {
+      setErrorMsg("Please enter all 6 digits.");
+      return;
+    }
+    setOtpLoading(true);
+    setErrorMsg("");
+
+    try {
+      await loginWithOtp(otpEmail.trim().toLowerCase(), code);
+      sessionStorage.setItem("toast_msg", "Successfully logged in via OTP.");
+      sessionStorage.setItem("toast_type", "success");
+      router.push(searchParams.get("redirect") || "/");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiError ? err.message : "Invalid code. Please try again."
+      );
+    } finally {
+      setOtpLoading(false);
+    }
+  };
 
   const {
     register,
@@ -37,6 +113,7 @@ function LoginForm() {
   });
 
   const onSubmit = async (values: LoginFormValues) => {
+    if (submitting) return;
     setSubmitting(true);
     setErrorMsg("");
     try {
@@ -55,11 +132,37 @@ function LoginForm() {
   return (
     <div className="bg-paper min-h-screen flex items-center justify-center px-6 py-16">
       <div className="w-full max-w-md bg-white border-t-4 border-t-gold border-x border-b border-line rounded-2xl p-8 md:p-10 shadow-diffused">
-        <div className="text-center mb-8">
+        <div className="text-center mb-6">
           <h1 className="text-2xl font-serif font-semibold text-navy">Welcome Back</h1>
           <p className="mt-2 text-sm text-ink-soft">
             Sign in to track your donations and share your story.
           </p>
+        </div>
+
+        {/* Tab Selection */}
+        <div className="flex border-b border-line mb-6">
+          <button
+            type="button"
+            onClick={() => { setLoginMethod("password"); setErrorMsg(""); }}
+            className={`flex-1 pb-3 text-xs font-bold uppercase tracking-widest border-b-2 transition-all cursor-pointer ${
+              loginMethod === "password"
+                ? "border-navy text-navy font-bold"
+                : "border-transparent text-ink-soft hover:text-ink"
+            }`}
+          >
+            Password
+          </button>
+          <button
+            type="button"
+            onClick={() => { setLoginMethod("otp"); setErrorMsg(""); }}
+            className={`flex-1 pb-3 text-xs font-bold uppercase tracking-widest border-b-2 transition-all cursor-pointer ${
+              loginMethod === "otp"
+                ? "border-navy text-navy font-bold"
+                : "border-transparent text-ink-soft hover:text-ink"
+            }`}
+          >
+            OTP Login
+          </button>
         </div>
 
         {errorMsg && (
@@ -68,69 +171,151 @@ function LoginForm() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-navy uppercase tracking-wider">
-              Email Address
-            </label>
-            <input
-              type="email"
-              autoComplete="email"
-              {...register("email")}
-              className="w-full rounded-xl border border-line bg-white px-4 py-2.5 text-sm text-ink placeholder-ink-soft/60 outline-none focus:border-teal focus:ring-2 focus:ring-teal/10"
-              placeholder="you@example.com"
-            />
-            {errors.email && (
-              <p className="text-xs text-red-600">{errors.email.message}</p>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+        {loginMethod === "password" ? (
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+            <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-navy uppercase tracking-wider">
-                Password
+                Email Address
               </label>
-              <button
-                type="button"
-                onClick={() => setShowForgotPassword(true)}
-                className="text-xs font-semibold text-teal hover:underline outline-none border-none bg-transparent cursor-pointer p-0"
-              >
-                Forgot Password?
-              </button>
-            </div>
-            <div className="relative">
               <input
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
-                {...register("password")}
-                className="w-full rounded-xl border border-line bg-white pl-4 pr-11 py-2.5 text-sm text-ink placeholder-ink-soft/60 outline-none focus:border-teal focus:ring-2 focus:ring-teal/10"
-                placeholder="••••••••"
+                key="password-login-email"
+                type="email"
+                autoComplete="email"
+                {...register("email")}
+                className="w-full rounded-xl border border-line bg-white px-4 py-2.5 text-sm text-ink placeholder-ink-soft/60 outline-none focus:border-teal focus:ring-2 focus:ring-teal/10"
+                placeholder="you@example.com"
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-soft/65 hover:text-navy transition-colors focus:outline-none cursor-pointer bg-transparent border-none p-0 flex items-center justify-center"
-              >
-                {showPassword ? (
-                  <EyeOff className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
-              </button>
+              {errors.email && (
+                <p className="text-xs text-red-600">{errors.email.message}</p>
+              )}
             </div>
-            {errors.password && (
-              <p className="text-xs text-red-600">{errors.password.message}</p>
-            )}
-          </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full bg-navy hover:bg-navy-deep text-white py-3 rounded-xl font-semibold text-sm transition-all hover:-translate-y-0.5 active:scale-95 disabled:opacity-60 shadow-diffused"
-          >
-            {submitting ? "Signing in..." : "Sign In"}
-          </button>
-        </form>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-navy uppercase tracking-wider">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowForgotPassword(true)}
+                  className="text-xs font-semibold text-teal hover:underline outline-none border-none bg-transparent cursor-pointer p-0"
+                >
+                  Forgot Password?
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  {...register("password")}
+                  className="w-full rounded-xl border border-line bg-white pl-4 pr-11 py-2.5 text-sm text-ink placeholder-ink-soft/60 outline-none focus:border-teal focus:ring-2 focus:ring-teal/10"
+                  placeholder="••••••••"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-soft/65 hover:text-navy transition-colors focus:outline-none cursor-pointer bg-transparent border-none p-0 flex items-center justify-center"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              {errors.password && (
+                <p className="text-xs text-red-600">{errors.password.message}</p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full bg-navy hover:bg-navy-deep text-white py-3 rounded-xl font-semibold text-sm transition-all hover:-translate-y-0.5 active:scale-95 disabled:opacity-60 shadow-diffused cursor-pointer"
+            >
+              {submitting ? "Signing in..." : "Sign In"}
+            </button>
+          </form>
+        ) : (
+          otpStep === "request" ? (
+            <form onSubmit={handleRequestOtpCode} className="space-y-5">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-navy uppercase tracking-wider">
+                  Email Address
+                </label>
+                <input
+                  key="otp-login-email"
+                  type="email"
+                  required
+                  value={otpEmail}
+                  onChange={(e) => setOtpEmail(e.target.value)}
+                  className="w-full rounded-xl border border-line bg-white px-4 py-2.5 text-sm text-ink placeholder-ink-soft/60 outline-none focus:border-teal focus:ring-2 focus:ring-teal/10"
+                  placeholder="you@example.com"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={otpLoading}
+                className="w-full bg-navy hover:bg-navy-deep text-white py-3 rounded-xl font-semibold text-sm transition-all hover:-translate-y-0.5 active:scale-95 disabled:opacity-60 shadow-diffused cursor-pointer"
+              >
+                {otpLoading ? "Sending Code..." : "Send Verification Code"}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtpAndLogin} className="space-y-5">
+              <div className="text-center mb-2">
+                <p className="text-xs text-ink-soft leading-relaxed">
+                  We sent a 6-digit verification code to <strong className="text-navy">{otpEmail}</strong>. Enter it below.
+                </p>
+              </div>
+
+              <div className="flex justify-center gap-2 py-2">
+                {otpDigits.map((digit, i) => (
+                  <input
+                    key={i}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={1}
+                    value={digit}
+                    ref={(el) => { otpInputRefs.current[i] = el; }}
+                    onChange={(e) => handleOtpDigitChange(e.target.value, i)}
+                    onKeyDown={(e) => handleOtpDigitKeyDown(e, i)}
+                    className="w-10 h-12 text-center text-lg font-mono font-bold rounded-xl border border-line bg-white focus:outline-none focus:border-teal focus:ring-2 focus:ring-teal/10"
+                  />
+                ))}
+              </div>
+
+              <div className="space-y-2">
+                <button
+                  type="submit"
+                  disabled={otpLoading}
+                  className="w-full bg-navy hover:bg-navy-deep text-white py-3 rounded-xl font-semibold text-sm transition-all hover:-translate-y-0.5 active:scale-95 disabled:opacity-60 shadow-diffused cursor-pointer"
+                >
+                  {otpLoading ? "Verifying..." : "Verify & Sign In"}
+                </button>
+                <div className="flex justify-between items-center px-1">
+                  <button
+                    type="button"
+                    onClick={handleRequestOtpCode}
+                    disabled={otpLoading}
+                    className="text-xs font-semibold text-teal hover:underline outline-none border-none bg-transparent cursor-pointer p-0"
+                  >
+                    Resend Code
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setOtpStep("request"); setOtpDigits(["", "", "", "", "", ""]); }}
+                    disabled={otpLoading}
+                    className="text-xs font-semibold text-teal hover:underline outline-none border-none bg-transparent cursor-pointer p-0"
+                  >
+                    Change Email
+                  </button>
+                </div>
+              </div>
+            </form>
+          )
+        )}
 
         <p className="mt-6 text-center text-sm text-ink-soft">
           Don&apos;t have an account?{" "}
@@ -219,8 +404,8 @@ function ForgotPasswordModal({ onClose }: ForgotPasswordModalProps) {
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < 6) {
-      setErrorMsg("Password must be at least 6 characters long");
+    if (newPassword.length < 8) {
+      setErrorMsg("Password must be at least 8 characters long");
       return;
     }
     if (newPassword !== confirmPassword) {

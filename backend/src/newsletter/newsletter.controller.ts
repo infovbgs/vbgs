@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Body, Query, UseGuards, BadRequestException, NotFoundException } from '@nestjs/common';
 import { NewsletterService } from './newsletter.service';
 import { ComposeNewsletterDto } from './dto/compose-newsletter.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -9,6 +9,24 @@ import { AdminGuard } from '../auth/guards/admin.guard';
 @Controller()
 export class NewsletterController {
   constructor(private readonly newsletterService: NewsletterService) {}
+
+  @Get('newsletter/status')
+  async checkStatus(@Query('email') email: string) {
+    if (!email) {
+      throw new BadRequestException('Email is required');
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
+      throw new BadRequestException('Please enter a valid email address');
+    }
+
+    try {
+      return await this.newsletterService.checkStatus(email);
+    } catch (err) {
+      throw new NotFoundException((err as Error).message);
+    }
+  }
 
   @Post('admin/newsletter/send-story')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -37,5 +55,17 @@ export class NewsletterController {
   @UseGuards(JwtAuthGuard, AdminGuard)
   async getSubscribers() {
     return this.newsletterService.getSubscribers();
+  }
+
+  @Post('newsletter/unsubscribe')
+  async unsubscribe(@Body('email') email: string) {
+    if (!email) {
+      throw new BadRequestException('Email is required');
+    }
+    try {
+      return await this.newsletterService.unsubscribe(email);
+    } catch (err) {
+      throw new NotFoundException((err as Error).message);
+    }
   }
 }

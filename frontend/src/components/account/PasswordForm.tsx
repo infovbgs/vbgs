@@ -21,8 +21,8 @@ export function PasswordForm() {
     e.preventDefault();
     if (!currentPassword || !newPassword || !confirmPassword) return;
 
-    if (newPassword.length < 6) {
-      setErrorMsg("New password must be at least 6 characters long.");
+    if (newPassword.length < 8) {
+      setErrorMsg("New password must be at least 8 characters long.");
       return;
     }
 

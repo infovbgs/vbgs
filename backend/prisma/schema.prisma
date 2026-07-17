@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -67,31 +67,12 @@ model RefreshToken {
 }
 
 model Role {
-  id          String           @id @default(uuid())
-  name        String           @unique // SUPER_ADMIN, ADMIN, EDITOR, VOLUNTEER
+  id          String   @id @default(uuid())
+  name        String   @unique // SUPER_ADMIN, ADMIN, EDITOR, VOLUNTEER
   description String?
   admins      Admin[]
-  permissions RolePermission[]
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-}
-
-model Permission {
-  id          String           @id @default(uuid())
-  action      String           @unique // e.g. "CREATE_PROJECT", "UPDATE_PROJECT", etc.
-  description String?
-  roles       RolePermission[]
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-}
-
-model RolePermission {
-  roleId       String
-  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  permissionId String
-  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
-
-  @@id([roleId, permissionId])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 model Donation {
@@ -257,21 +238,7 @@ model Video {
   @@index([createdAt])
 }
 
-model Event {
-  id              String   @id @default(uuid())
-  title           String
-  slug            String   @unique
-  description     String
-  location        String
-  eventDate       DateTime
-  coverImage      String?
-  registrationOpen Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
 
-  @@index([eventDate])
-  @@index([registrationOpen])
-}
 
 model Contact {
   id           String    @id @default(uuid())
@@ -289,16 +256,7 @@ model Contact {
   @@index([createdAt])
 }
 
-model Testimonial {
-  id        String   @id @default(uuid())
-  name      String
-  role      String?
-  quote     String
-  photoUrl  String?
-  createdAt DateTime @default(now())
 
-  @@index([createdAt])
-}
 
 model Review {
   id        String   @id @default(uuid())
@@ -316,15 +274,7 @@ model Review {
   @@index([createdAt])
 }
 
-model FAQ {
-  id        String   @id @default(uuid())
-  question  String
-  answer    String
-  order     Int      @default(0)
-  createdAt DateTime @default(now())
 
-  @@index([order])
-}
 
 model NewsletterSubscriber {
   id        String   @id @default(uuid())
@@ -357,25 +307,9 @@ model Setting {
   updatedAt   DateTime @updatedAt
 }
 
-model SocialLink {
-  id        String   @id @default(uuid())
-  platform  String   @unique
-  url       String
-  updatedAt DateTime @updatedAt
-}
 
-model Report {
-  id        String   @id @default(uuid())
-  title     String
-  fileUrl   String
-  year      Int
-  type      String   // ANNUAL, FINANCIAL, AUDIT
-  createdAt DateTime @default(now())
 
-  @@index([year])
-  @@index([type])
-  @@index([createdAt])
-}
+
 
 model DonationReceipt {
   id            String   @id @default(uuid())

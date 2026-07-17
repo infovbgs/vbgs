@@ -96,8 +96,8 @@ export default function AdminProfilePage() {
     setPasswordError("");
     setPasswordSuccess(false);
 
-    if (newPassword.length < 6) {
-      setPasswordError("New password must be at least 6 characters.");
+    if (newPassword.length < 8) {
+      setPasswordError("New password must be at least 8 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {

@@ -66,7 +66,7 @@ export default function AccountPage() {
 
   return (
     <div className="bg-paper min-h-screen py-12 md:py-16">
-      <div className="mx-auto max-w-4xl px-6 lg:px-8 space-y-8">
+      <div className="mx-auto max-w-7xl 2xl:max-w-[1440px] px-6 lg:px-8 space-y-8">
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="font-mono text-xs font-semibold tracking-wider text-gold-deep uppercase">

@@ -49,6 +49,10 @@ export class AuthService {
     { count: number; lastAttempt: Date }
   >();
   private ipAttempts = new Map<string, { count: number; lastAttempt: Date }>();
+  private otpAttempts = new Map<
+    string,
+    { count: number; lockedUntil?: Date }
+  >();
 
   constructor(
     private prisma: PrismaService,
@@ -217,6 +221,52 @@ export class AuthService {
 
     const tokens = await this.issueTokenPair(user);
 
+    // Send welcome email
+    const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';
+    const welcomeHtml = `
+<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f7f9fa; padding: 40px 20px; color: #333333;">
+  <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e1e8ed; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);">
+    <div style="background-color: #0E1729; padding: 32px; text-align: center;">
+      <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-family: Georgia, serif; font-weight: 600; letter-spacing: 0.5px;">VBGS Charitable Trust</h1>
+      <p style="color: #C5A880; margin: 8px 0 0 0; font-size: 12px; font-family: monospace; text-transform: uppercase; letter-spacing: 2px;">Welcome to Our Community</p>
+    </div>
+    
+    <div style="padding: 40px 32px;">
+      <h2 style="color: #0E1729; font-size: 20px; margin-top: 0; margin-bottom: 16px; font-family: Georgia, serif;">Welcome, ${user.name}!</h2>
+      <p style="font-size: 15px; line-height: 1.6; color: #4A5568; margin-bottom: 24px;">
+        Thank you for joining VBGS Charitable Trust. We are delighted to have you as part of our community. 
+      </p>
+      <p style="font-size: 15px; line-height: 1.6; color: #4A5568; margin-bottom: 24px;">
+        Through your donor dashboard, you can track your donations, download tax-exemption receipts (Section 80G certified), and follow operational verification logs directly from the field.
+      </p>
+      
+      <div style="text-align: center; margin: 32px 0;">
+        <a href="${frontendUrl}/login" style="display: inline-block; background-color: #0E1729; color: #ffffff; padding: 14px 28px; font-size: 14px; font-weight: 600; text-decoration: none; border-radius: 8px; box-shadow: 0 4px 6px rgba(14, 23, 41, 0.15);">
+          Access Donor Dashboard
+        </a>
+      </div>
+      
+      <p style="font-size: 13px; line-height: 1.5; color: #718096; text-align: center;">
+        If you have any questions, feel free to reply to this email or contact us at <a href="mailto:vbgssupport@gmail.com" style="color: #14B8A6; text-decoration: none;">vbgssupport@gmail.com</a>.
+      </p>
+    </div>
+
+    <div style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 24px 32px; text-align: center; font-size: 12px; color: #718096;">
+      <p style="margin: 0;">Reg. No. AP/2011/04521 · PAN: AAATV1234B · Section 80G Certified</p>
+    </div>
+  </div>
+</div>
+`;
+    try {
+      await this.mailService.sendMail(
+        user.email,
+        'Welcome to VBGS Charitable Trust',
+        welcomeHtml,
+      );
+    } catch (err) {
+      console.error(`Failed to send welcome email to ${user.email}:`, err);
+    }
+
     void this.notifications.notifyAdmins(
       'New user registered',
       `${user.name} (${user.email}) just created an account.`,
@@ -380,14 +430,65 @@ export class AuthService {
     };
   }
 
-  requestOtp(requestOtpDto: RequestOtpDto) {
+  async requestOtp(requestOtpDto: RequestOtpDto) {
     const { email } = requestOtpDto;
+    const emailKey = email.trim().toLowerCase();
 
-    // In production, send email via SMTP/Brevo/Resend
+    // Check OTP lockout
+    const attempts = this.otpAttempts.get(emailKey);
+    if (attempts && attempts.lockedUntil && attempts.lockedUntil > new Date()) {
+      const minutesLeft = Math.ceil(
+        (attempts.lockedUntil.getTime() - Date.now()) / (60 * 1000),
+      );
+      throw new BadRequestException(
+        `This account is temporarily locked due to too many failed OTP attempts. Try again in ${minutesLeft} minutes.`,
+      );
+    }
+
     const code = Math.floor(100000 + Math.random() * 900000).toString(); // 6 digit OTP
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 min expiry
 
-    this.otpStore.set(email, { code, expiresAt });
+    this.otpStore.set(emailKey, { code, expiresAt });
+
+    const html = `
+<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f7f9fa; padding: 40px 20px; color: #333333;">
+  <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e1e8ed; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);">
+    <div style="background-color: #0E1729; padding: 32px; text-align: center;">
+      <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-family: Georgia, serif; font-weight: 600; letter-spacing: 0.5px;">VBGS Charitable Trust</h1>
+      <p style="color: #C5A880; margin: 8px 0 0 0; font-size: 12px; font-family: monospace; text-transform: uppercase; letter-spacing: 2px;">Verification Portal</p>
+    </div>
+    
+    <div style="padding: 40px 32px; text-align: center;">
+      <h2 style="color: #0E1729; font-size: 20px; margin-top: 0; margin-bottom: 16px; font-family: Georgia, serif; font-weight: 700;">Passwordless Sign In</h2>
+      <p style="font-size: 15px; line-height: 1.6; color: #4A5568; margin-bottom: 24px;">
+        Use the following 6-digit verification code to complete your passwordless login:
+      </p>
+      
+      <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #0E1729; padding: 20px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; text-align: center; margin: 24px 0; font-family: monospace;">
+        ${code}
+      </div>
+      
+      <p style="font-size: 12px; color: #718096; line-height: 1.6; margin-top: 24px;">
+        This verification code is valid for 5 minutes. If you did not make this request, please ignore this email.
+      </p>
+    </div>
+
+    <div style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 24px 32px; text-align: center; font-size: 12px; color: #718096;">
+      <p style="margin: 0;">Reg. No. AP/2011/04521 · PAN: AAATV1234B · Section 80G Certified</p>
+    </div>
+  </div>
+</div>
+`;
+
+    try {
+      await this.mailService.sendMail(
+        email,
+        'Your VBGS Login Verification Code',
+        html,
+      );
+    } catch (err) {
+      console.error(`Failed to send OTP email to ${email}:`, err);
+    }
 
     // Log for local development
     console.log(`[OTP Verification] Generated code ${code} for ${email}`);
@@ -399,36 +500,69 @@ export class AuthService {
     };
   }
 
+  private incrementOtpAttempts(emailKey: string, baseMessage: string): never {
+    const attempts = this.otpAttempts.get(emailKey);
+    const count = attempts ? attempts.count + 1 : 1;
+
+    if (count >= 5) {
+      const lockedUntil = new Date(Date.now() + 15 * 60 * 1000); // 15 min lock
+      this.otpAttempts.set(emailKey, { count, lockedUntil });
+      throw new BadRequestException(
+        'Too many failed attempts. This account has been locked for 15 minutes.',
+      );
+    }
+
+    this.otpAttempts.set(emailKey, { count });
+    const remaining = 5 - count;
+    throw new BadRequestException(
+      `${baseMessage}. ${remaining} attempts remaining before account is locked.`,
+    );
+  }
+
   async verifyOtp(verifyOtpDto: VerifyOtpDto) {
     const { email, code } = verifyOtpDto;
-    const record = this.otpStore.get(email);
+    const emailKey = email.trim().toLowerCase();
+
+    // Check OTP lockout
+    const attempts = this.otpAttempts.get(emailKey);
+    if (attempts && attempts.lockedUntil && attempts.lockedUntil > new Date()) {
+      const minutesLeft = Math.ceil(
+        (attempts.lockedUntil.getTime() - Date.now()) / (60 * 1000),
+      );
+      throw new BadRequestException(
+        `This account is temporarily locked due to too many failed OTP attempts. Try again in ${minutesLeft} minutes.`,
+      );
+    }
+
+    const record = this.otpStore.get(emailKey);
 
     if (!record) {
-      throw new BadRequestException('No OTP request found for this email');
+      this.incrementOtpAttempts(emailKey, 'No OTP request found for this email');
     }
 
     if (record.expiresAt < new Date()) {
-      this.otpStore.delete(email);
-      throw new BadRequestException('OTP has expired');
+      this.otpStore.delete(emailKey);
+      this.incrementOtpAttempts(emailKey, 'OTP has expired');
     }
 
     if (record.code !== code) {
-      throw new BadRequestException('Invalid OTP code');
+      this.incrementOtpAttempts(emailKey, 'Invalid OTP code');
     }
 
-    // OTP is valid, remove it
-    this.otpStore.delete(email);
+    // OTP is valid, remove it and reset attempts
+    this.otpStore.delete(emailKey);
+    this.otpAttempts.delete(emailKey);
 
     // Get or create user
     let user = await this.prisma.user.findUnique({
-      where: { email },
+      where: { email: emailKey },
     });
 
     if (!user) {
       user = await this.prisma.user.create({
         data: {
-          email,
-          name: email.split('@')[0],
+          email: emailKey,
+          name: emailKey.split('@')[0],
           provider: 'otp',
         },
       });
@@ -560,15 +694,34 @@ export class AuthService {
 
     // Send email with code
     const html = `
-      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #dad8cc; border-radius: 12px; background-color: #ffffff;">
-        <h2 style="color: #16213d; font-family: serif;">Reset Your Password</h2>
-        <p style="color: #1f2320; line-height: 1.6;">You requested to reset your password. Use the following 4-digit verification code to complete the verification step:</p>
-        <div style="font-size: 32px; font-weight: bold; letter-spacing: 4px; color: #0f4c42; padding: 15px; background-color: #f5f6f1; border-radius: 8px; text-align: center; margin: 20px 0; font-family: monospace;">
-          ${code}
-        </div>
-        <p style="font-size: 12px; color: #565c56; line-height: 1.6;">This verification code is valid for 10 minutes. If you did not make this request, please ignore this email.</p>
+<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f7f9fa; padding: 40px 20px; color: #333333;">
+  <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e1e8ed; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);">
+    <div style="background-color: #0E1729; padding: 32px; text-align: center;">
+      <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-family: Georgia, serif; font-weight: 600; letter-spacing: 0.5px;">VBGS Charitable Trust</h1>
+      <p style="color: #C5A880; margin: 8px 0 0 0; font-size: 12px; font-family: monospace; text-transform: uppercase; letter-spacing: 2px;">Verification Portal</p>
+    </div>
+    
+    <div style="padding: 40px 32px; text-align: center;">
+      <h2 style="color: #0E1729; font-size: 20px; margin-top: 0; margin-bottom: 16px; font-family: Georgia, serif; font-weight: 700;">Reset Your Password</h2>
+      <p style="font-size: 15px; line-height: 1.6; color: #4A5568; margin-bottom: 24px;">
+        You requested to reset your password. Use the following 4-digit verification code to complete the verification step:
+      </p>
+      
+      <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #0E1729; padding: 20px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; text-align: center; margin: 24px 0; font-family: monospace;">
+        ${code}
       </div>
-    `;
+      
+      <p style="font-size: 12px; color: #718096; line-height: 1.6; margin-top: 24px;">
+        This verification code is valid for 10 minutes. If you did not request this, please ignore this email and keep your credentials safe.
+      </p>
+    </div>
+
+    <div style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 24px 32px; text-align: center; font-size: 12px; color: #718096;">
+      <p style="margin: 0;">Reg. No. AP/2011/04521 · PAN: AAATV1234B · Section 80G Certified</p>
+    </div>
+  </div>
+</div>
+`;
 
     await this.mailService.sendMail(
       email,
@@ -646,6 +799,34 @@ export class AuthService {
     });
 
     this.forgotPasswordStore.delete(email);
+
+    // Send confirmation email
+    const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';
+    const html = `
+      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #dad8cc; border-radius: 12px; background-color: #ffffff;">
+        <h2 style="color: #16213d; font-family: serif;">Password Reset Successful</h2>
+        <p style="color: #1f2320; line-height: 1.6;">Hello,</p>
+        <p style="color: #1f2320; line-height: 1.6;">Your password for the VBGS Charitable Trust account has been reset successfully. You can now log in to your dashboard to view your profile, manage donations, and see field updates.</p>
+        
+        <div style="text-align: center; margin: 30px 0;">
+          <a href="${frontendUrl}/login" style="display: inline-block; background-color: #0e1729; color: #ffffff; padding: 12px 24px; font-size: 14px; font-weight: 600; text-decoration: none; border-radius: 8px; box-shadow: 0 4px 6px rgba(14, 23, 41, 0.15);">
+            Login to Your Dashboard
+          </a>
+        </div>
+        
+        <p style="font-size: 12px; color: #565c56; line-height: 1.6;">If you did not make this request or change your password, please contact our support team immediately.</p>
+      </div>
+    `;
+
+    try {
+      await this.mailService.sendMail(
+        email,
+        'Your VBGS Password Reset was Successful',
+        html,
+      );
+    } catch (err) {
+      console.error(`Failed to send password reset success email to ${email}:`, err);
+    }
 
     return { success: true, message: 'Password reset successfully.' };
   }

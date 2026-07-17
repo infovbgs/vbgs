@@ -212,9 +212,8 @@ export class NewsletterService {
       where: { active: true },
     });
 
-    const html = this.buildBroadcastHtml(subject, body);
-
     for (const subscriber of subscribers) {
+      const html = this.buildBroadcastHtml(subject, body, subscriber.email);
       await this.mailService.sendMail(subscriber.email, subject, html);
     }
 
@@ -223,6 +222,44 @@ export class NewsletterService {
     );
 
     return { sent: subscribers.length };
+  }
+
+  async unsubscribe(email: string) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const subscriber = await this.prisma.newsletterSubscriber.findUnique({
+      where: { email: normalizedEmail },
+    });
+
+    if (!subscriber) {
+      throw new Error('Subscriber not found');
+    }
+
+    if (!subscriber.active) {
+      return { success: true, message: 'You have already unsubscribed.' };
+    }
+
+    await this.prisma.newsletterSubscriber.update({
+      where: { email: normalizedEmail },
+      data: { active: false },
+    });
+
+    return { success: true, message: 'Unsubscribed successfully.' };
+  }
+
+  async checkStatus(email: string) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const subscriber = await this.prisma.newsletterSubscriber.findUnique({
+      where: { email: normalizedEmail },
+    });
+
+    if (!subscriber) {
+      throw new Error('Subscriber not found');
+    }
+
+    return {
+      email: subscriber.email,
+      active: subscriber.active,
+    };
   }
 
   private escapeHtml(input: string): string {
@@ -234,12 +271,30 @@ export class NewsletterService {
       .replace(/'/g, '&#39;');
   }
 
-  private buildBroadcastHtml(subject: string, body: string): string {
+  private buildBroadcastHtml(subject: string, body: string, subscriberEmail: string): string {
     const safeBody = this.escapeHtml(body).replace(/\n/g, '<br />');
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
     return `
-      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2 style="color: #0f1f3d;">${this.escapeHtml(subject)}</h2>
-        <p style="color: #333; line-height: 1.6;">${safeBody}</p>
-      </div>`;
+<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f7f9fa; padding: 40px 20px; color: #333333;">
+  <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e1e8ed; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);">
+    <div style="background-color: #0E1729; padding: 32px; text-align: center;">
+      <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-family: Georgia, serif; font-weight: 600; letter-spacing: 0.5px;">VBGS Charitable Trust</h1>
+      <p style="color: #C5A880; margin: 8px 0 0 0; font-size: 12px; font-family: monospace; text-transform: uppercase; letter-spacing: 2px;">Official Announcement</p>
+    </div>
+    
+    <div style="padding: 40px 32px;">
+      <h2 style="color: #0E1729; font-size: 20px; margin-top: 0; margin-bottom: 20px; font-family: Georgia, serif; font-weight: 700; line-height: 1.3;">${this.escapeHtml(subject)}</h2>
+      <div style="font-size: 15px; line-height: 1.6; color: #4A5568;">
+        ${safeBody}
+      </div>
+    </div>
+
+    <div style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 24px 32px; text-align: center; font-size: 12px; color: #718096;">
+      <p style="margin: 0 0 8px 0;">Reg. No. AP/2011/04521 · PAN: AAATV1234B · Section 80G Certified</p>
+      <p style="margin: 0;">You received this because you subscribed to the VBGS newsletter. <a href="${frontendUrl}/unsubscribe?email=${subscriberEmail}" style="color: #14B8A6; text-decoration: none;">Unsubscribe</a></p>
+    </div>
+  </div>
+</div>
+`;
   }
 }

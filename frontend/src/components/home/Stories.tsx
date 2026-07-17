@@ -7,6 +7,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface Story {
+  slug: string;
   category: string;
   title: string;
   description: string;
@@ -15,6 +16,7 @@ interface Story {
 
 interface BlogApiItem {
   id: string;
+  slug: string;
   title: string;
   excerpt: string | null;
   coverImage?: string | null;
@@ -33,58 +35,60 @@ function StoryCard({ story }: { story: Story }) {
   }, [story.images.length]);
 
   return (
-    <article className="group relative h-[340px] rounded-2xl overflow-hidden shadow-diffused cursor-pointer hover:-translate-y-1 transition-transform duration-300 bg-navy-deep">
-      {/* Stacked images — new fades IN on top of old, no white gap */}
-      <AnimatePresence>
-        <motion.img
-          key={idx}
-          src={story.images[idx]}
-          alt={story.title}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.6, ease: "easeInOut" }}
-          className="absolute inset-0 w-full h-full object-cover"
+    <Link href={`/stories/${story.slug}`} className="block">
+      <article className="group relative h-[340px] rounded-2xl overflow-hidden shadow-diffused cursor-pointer hover:-translate-y-1 transition-transform duration-300 bg-navy-deep">
+        {/* Stacked images — new fades IN on top of old, no white gap */}
+        <AnimatePresence>
+          <motion.img
+            key={idx}
+            src={story.images[idx]}
+            alt={story.title}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.6, ease: "easeInOut" }}
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+        </AnimatePresence>
+
+        {/* Bottom dark gradient for text legibility */}
+        <div
+          className="absolute inset-0 z-10"
+          style={{
+            background:
+              "linear-gradient(to top, rgba(14,23,41,0.95) 0%, rgba(14,23,41,0.55) 50%, rgba(14,23,41,0.1) 100%)",
+          }}
         />
-      </AnimatePresence>
 
-      {/* Bottom dark gradient for text legibility */}
-      <div
-        className="absolute inset-0 z-10"
-        style={{
-          background:
-            "linear-gradient(to top, rgba(14,23,41,0.95) 0%, rgba(14,23,41,0.55) 50%, rgba(14,23,41,0.1) 100%)",
-        }}
-      />
+        {/* Bottom blur layer */}
+        <div
+          className="absolute inset-x-0 bottom-0 h-2/5 z-10"
+          style={{
+            backdropFilter: "blur(4px)",
+            WebkitBackdropFilter: "blur(4px)",
+            maskImage: "linear-gradient(to top, black 40%, transparent 100%)",
+            WebkitMaskImage:
+              "linear-gradient(to top, black 40%, transparent 100%)",
+          }}
+        />
 
-      {/* Bottom blur layer */}
-      <div
-        className="absolute inset-x-0 bottom-0 h-2/5 z-10"
-        style={{
-          backdropFilter: "blur(4px)",
-          WebkitBackdropFilter: "blur(4px)",
-          maskImage: "linear-gradient(to top, black 40%, transparent 100%)",
-          WebkitMaskImage:
-            "linear-gradient(to top, black 40%, transparent 100%)",
-        }}
-      />
-
-      {/* Text overlay */}
-      <div className="absolute inset-x-0 bottom-0 p-6 z-20">
-        <span className="text-[10px] font-semibold text-gold uppercase tracking-widest block mb-2">
-          {story.category}
-        </span>
-        <h4 className="text-[15px] font-serif font-semibold text-white leading-snug mb-2">
-          {story.title}
-        </h4>
-        <p className="text-[12.5px] text-white/65 leading-relaxed mb-4">
-          {story.description}
-        </p>
-        <span className="text-xs font-semibold text-white/50 group-hover:text-white transition-colors">
-          Read more →
-        </span>
-      </div>
-    </article>
+        {/* Text overlay */}
+        <div className="absolute inset-x-0 bottom-0 p-6 z-20">
+          <span className="text-[10px] font-semibold text-gold uppercase tracking-widest block mb-2">
+            {story.category}
+          </span>
+          <h4 className="text-[15px] font-serif font-semibold text-white leading-snug mb-2">
+            {story.title}
+          </h4>
+          <p className="text-[12.5px] text-white/65 leading-relaxed mb-4">
+            {story.description}
+          </p>
+          <span className="text-xs font-semibold text-white/50 group-hover:text-white transition-colors">
+            Read more →
+          </span>
+        </div>
+      </article>
+    </Link>
   );
 }
 
@@ -108,6 +112,7 @@ export const Stories: React.FC = () => {
                 description = parts.slice(1).join(" | ");
               }
               return {
+                slug: b.slug,
                 category,
                 title: b.title,
                 description,
