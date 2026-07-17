@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f5f6f1;
+  --foreground: #1f2320;
+
+  --navy: #16213d;
+  --navy-deep: #0e1729;
+  --teal: #0f4c42;
+  --gold: #d9a02d;
+  --gold-deep: #b4841f;
+  --paper: #f5f6f1;
+  --paper-dim: #eceae0;
+  --ink: #1f2320;
+  --ink-soft: #565c56;
+  --line: #dad8cc;
+  --white: #ffffff;
+}
+
+@theme inline {
+  --color-navy: var(--navy);
+  --color-navy-deep: var(--navy-deep);
+  --color-teal: var(--teal);
+  --color-gold: var(--gold);
+  --color-gold-deep: var(--gold-deep);
+  --color-paper: var(--paper);
+  --color-paper-dim: var(--paper-dim);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-line: var(--line);
+  --color-white: var(--white);
+
+  /* Inter → body, UI, forms | Merriweather → headings | Roboto Mono → labels */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-merriweather), ui-serif, Georgia, serif;
+  --font-mono: var(--font-mono), ui-monospace, monospace;
+
+  --shadow-diffused: 0 20px 40px -10px rgba(31, 35, 32, 0.04),
+    0 2px 8px -2px rgba(31, 35, 32, 0.02);
+}
+
+/* ─── Base ─── */
+html {
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+html::-webkit-scrollbar {
+  display: none;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--paper);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-size: 16px;
+  line-height: 1.6;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+body::-webkit-scrollbar {
+  display: none;
+}
+
+/* All body copy, UI & form elements use Inter */
+p,
+li,
+span,
+label,
+input,
+textarea,
+select,
+button,
+a {
+  font-family: var(--font-sans);
+}
+
+/* All headings use Merriweather */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-serif);
+  letter-spacing: -0.02em;
+  font-feature-settings: "kern" 1;
+}
+
+/* ─── Marquee ─── */
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ─── Utilities ─── */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.auto-scroll-track:hover {
+  animation-play-state: paused;
+}

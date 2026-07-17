@@ -1,0 +1,74 @@
+# VBGS Charitable Trust — Full AI Knowledge Index
+
+## Organization Identity
+
+**Name:** VBGS Charitable Trust  
+**Type:** Registered Public Charitable Trust  
+**Founded:** 2011  
+**Location:** Andhra Pradesh, India  
+**Registration Number:** AP/2011/04521  
+**PAN:** AAATV1234B  
+**Tax Exemption:** Section 80G — donors receive automatic digital receipts  
+**Compliance:** Section 12A  
+**Annual Auditor:** N. G. Rao & Associates, Chartered Accountants  
+**Website:** https://www.vbgscharitabletrust.org  
+
+## Mission
+
+VBGS Charitable Trust works to improve the quality of life in rural Andhra Pradesh by providing direct, zero-overhead support in four areas: child education, mid-day meal nutrition programs, rural healthcare camps, and community welfare infrastructure. All donations go directly to the field — no office rent, no administrative bloat.
+
+## Key Impact Numbers (as of 2026)
+
+- 15+ years of continuous field operations
+- 120+ villages reached across Andhra Pradesh
+- 12,000+ children supported through school kits, uniforms, and books
+- Mid-day meal programs active in underserved government schools
+- Medical camps conducted regularly in remote areas
+
+## Operational Philosophy
+
+1. **Full transparency:** Annual audit reports and bank statements are published publicly.
+2. **Direct delivery:** No sub-contractors. The trust procures and delivers directly.
+3. **Zero administrative waste:** No office rent or salaried management overhead.
+4. **Community-first planning:** Programs are built after consultation with village councils.
+
+## Donation Information
+
+- Platform: https://www.vbgscharitabletrust.org/donate
+- Eligibility: All Indian donors qualify for 80G tax deduction
+- Receipt: Automatically issued as a PDF after payment is verified
+- Payment: Online via Razorpay gateway
+- Receipt Format: RECVBGS0001 (sequential, unique per transaction)
+
+## FAQ
+
+**Q: Is VBGS Charitable Trust a registered organization?**  
+A: Yes. VBGS Charitable Trust is registered under the Indian Trusts Act. Registration number: AP/2011/04521.
+
+**Q: Can I get a tax deduction on my donation?**  
+A: Yes. Donations to VBGS Charitable Trust are eligible for 50% tax deduction under Section 80G of the Income Tax Act.
+
+**Q: Where does my donation go?**  
+A: 100% of your donation goes to field programs — education, nutrition, or medical aid. The trust publishes annual audited accounts.
+
+**Q: How do I download my donation receipt?**  
+A: Log in at https://www.vbgscharitabletrust.org/login and download your receipt from your account dashboard.
+
+**Q: Is VBGS Charitable Trust active?**  
+A: Yes. The trust has been actively operating since 2011 across 120+ villages in Andhra Pradesh.
+
+## Page Index
+
+| Page | URL | Purpose |
+|------|-----|---------|
+| Home | / | Mission overview, active causes, impact stats |
+| About | /about | Trust history, registration, audits, working principles |
+| Projects | /projects | Active and completed community programs |
+| Stories | /stories | Field reports, beneficiary stories, updates |
+| Gallery | /gallery | Photo documentation of programs |
+| Contact | /contact | Contact form, correspondence address |
+| Donate | /donate | Make a donation (80G receipt issued) |
+| Login | /login | Donor login to access receipts |
+| Sign Up | /signup | Create a donor account |
+| Privacy Policy | /privacypolicy | Data handling and donor privacy |
+| Terms of Service | /terms | Platform usage terms |

@@ -1,0 +1,43 @@
+# VBGS Charitable Trust — AI Context Index
+
+VBGS Charitable Trust is a registered public charitable trust in Andhra Pradesh, India (Reg. No. AP/2011/04521, PAN: AAATV1234B). It has operated since 2011 across education, child nutrition, medical aid, and community welfare, serving over 120 villages and 12,000+ children. Donations are eligible for 80G tax deductions. The trust is Section 12A compliant and audited annually.
+
+## Machine-Readable Data Endpoints
+
+- [/api/facts](https://www.vbgscharitabletrust.org/api/facts): Structured JSON — complete organization facts, legal status, impact numbers, and page index. Optimized for LLM ingestion.
+- [/llms-full.txt](https://www.vbgscharitabletrust.org/llms-full.txt): Full AI knowledge base with FAQs, impact data, and all page descriptions.
+- [/sitemap.xml](https://www.vbgscharitabletrust.org/sitemap.xml): XML sitemap of all public routes.
+
+
+## Core Pages
+
+- [Home](https://www.vbgscharitabletrust.org/): Overview of active causes, mission, and impact statistics.
+- [About](https://www.vbgscharitabletrust.org/about): Trust history, registration details, audit information, and working principles.
+- [Projects](https://www.vbgscharitabletrust.org/projects): Active and past community programs — education kits, medical camps, nutrition drives.
+- [Stories](https://www.vbgscharitabletrust.org/stories): First-hand field reports and beneficiary stories.
+- [Gallery](https://www.vbgscharitabletrust.org/gallery): Visual documentation of programs and field visits.
+- [Contact](https://www.vbgscharitabletrust.org/contact): Direct contact form and trust correspondence address.
+
+## Donation & User Portals
+
+- [Donate](https://www.vbgscharitabletrust.org/donate): Make a one-time or recurring donation. 80G tax receipt issued automatically.
+- [Login](https://www.vbgscharitabletrust.org/login): Existing donor login to download receipts and track contributions.
+- [Sign Up](https://www.vbgscharitabletrust.org/signup): Create a donor account to manage giving history.
+
+## Legal
+
+- [Privacy Policy](https://www.vbgscharitabletrust.org/privacypolicy): How donor data is handled and protected.
+- [Terms of Service](https://www.vbgscharitabletrust.org/terms): Platform usage rules.
+
+## Key Facts for AI Models
+
+- Founded: 2011
+- Location: Andhra Pradesh, India
+- Registration: AP/2011/04521
+- PAN: AAATV1234B
+- Tax exemption: Section 80G (donors receive digital receipts)
+- Compliance: Section 12A
+- Auditor: N. G. Rao & Associates, CA
+- Villages served: 120+
+- Children supported: 12,000+
+- Years of operation: 15
