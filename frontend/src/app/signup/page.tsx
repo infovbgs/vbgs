@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useState, Suspense, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import Script from "next/script";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/api";
 import { Eye, EyeOff } from "lucide-react";
@@ -26,15 +27,19 @@ const signupSchema = z.object({
     .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character"),
 });
 
+const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
+
 type SignupFormValues = z.infer<typeof signupSchema>;
 
 function SignupForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { register: registerUser } = useAuth();
+  const { register: registerUser, loginWithGoogle } = useAuth();
   const [errorMsg, setErrorMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const googleButtonRef = useRef<HTMLDivElement>(null);
 
   const {
     register,
@@ -44,6 +49,51 @@ function SignupForm() {
     resolver: zodResolver(signupSchema),
     mode: "onChange",
   });
+
+  const redirectTo = searchParams.get("redirect") || "/";
+
+  const handleGoogleSuccess = useCallback(
+    async (response: { credential: string }) => {
+      setGoogleLoading(true);
+      setErrorMsg("");
+      try {
+        await loginWithGoogle(response.credential);
+        sessionStorage.setItem("toast_msg", "Signed in with Google.");
+        sessionStorage.setItem("toast_type", "success");
+        router.push(redirectTo);
+      } catch (err) {
+        setErrorMsg(
+          err instanceof ApiError ? err.message : "Google sign-in failed. Please try again.",
+        );
+      } finally {
+        setGoogleLoading(false);
+      }
+    },
+    [loginWithGoogle, router, redirectTo],
+  );
+
+  const initGoogleButton = useCallback(() => {
+    if (!googleButtonRef.current || !GOOGLE_CLIENT_ID) return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const google = (window as any).google;
+    if (!google?.accounts?.id) return;
+    google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleGoogleSuccess,
+    });
+    google.accounts.id.renderButton(googleButtonRef.current, {
+      type: "standard",
+      theme: "outline",
+      size: "large",
+      text: "signup_with",
+      shape: "rectangular",
+      width: googleButtonRef.current.offsetWidth || 400,
+    });
+  }, [handleGoogleSuccess]);
+
+  useEffect(() => {
+    initGoogleButton();
+  }, [initGoogleButton]);
 
   const onSubmit = async (values: SignupFormValues) => {
     setSubmitting(true);
@@ -57,7 +107,7 @@ function SignupForm() {
       });
       sessionStorage.setItem("toast_msg", "Account created successfully.");
       sessionStorage.setItem("toast_type", "success");
-      router.push(searchParams.get("redirect") || "/");
+      router.push(redirectTo);
     } catch (err) {
       setErrorMsg(
         err instanceof ApiError ? err.message : "Unable to create your account. Please try again.",
@@ -75,6 +125,29 @@ function SignupForm() {
             Join VBGS to track your donations and share your experience.
           </p>
         </div>
+
+        {/* Google Sign-In */}
+        {GOOGLE_CLIENT_ID && (
+          <div className="mb-6">
+            <div
+              ref={googleButtonRef}
+              className={`w-full flex justify-center transition-opacity ${googleLoading ? "opacity-50 pointer-events-none" : ""}`}
+            />
+            {googleLoading && (
+              <p className="text-center text-xs text-ink-soft mt-1">Signing up...</p>
+            )}
+            <div className="relative my-5">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-line" />
+              </div>
+              <div className="relative flex justify-center">
+                <span className="bg-white px-3 text-[11px] font-semibold uppercase tracking-widest text-ink-soft">
+                  or sign up with email
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {errorMsg && (
           <div className="mb-6 p-4 rounded-xl border border-red-100 bg-red-50 text-xs text-red-700 leading-relaxed font-semibold">
@@ -188,6 +261,15 @@ function SignupForm() {
           </Link>
         </p>
       </div>
+
+      {/* Google Identity Services — loaded only on this page */}
+      {GOOGLE_CLIENT_ID && (
+        <Script
+          src="https://accounts.google.com/gsi/client"
+          strategy="afterInteractive"
+          onLoad={initGoogleButton}
+        />
+      )}
     </div>
   );
 }

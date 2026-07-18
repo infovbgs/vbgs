@@ -36,6 +36,7 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   loginWithOtp: (email: string, code: string) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   register: (input: {
     name: string;
     email: string;
@@ -166,6 +167,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [persist],
   );
 
+  const loginWithGoogle = useCallback(
+    async (idToken: string) => {
+      const data = await apiFetch<AuthResponse>("/auth/google", {
+        method: "POST",
+        body: JSON.stringify({ token: idToken }),
+      });
+      if (data.user.isAdmin) {
+        throw new ApiError("Admins must log in through the admin portal.", 403);
+      }
+      persist(data);
+    },
+    [persist],
+  );
+
   const register = useCallback(
     async (input: {
       name: string;
@@ -212,11 +227,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: !!user && !user.isAdmin,
       login,
       loginWithOtp,
+      loginWithGoogle,
       register,
       logout,
       updateUser,
     }),
-    [user, accessToken, loading, login, loginWithOtp, register, logout, updateUser],
+    [user, accessToken, loading, login, loginWithOtp, loginWithGoogle, register, logout, updateUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

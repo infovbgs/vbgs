@@ -3,7 +3,10 @@ import {
   ConflictException,
   UnauthorizedException,
   BadRequestException,
+  Inject,
 } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -38,21 +41,21 @@ const REFRESH_TOKEN_TTL_DAYS = 30;
 
 @Injectable()
 export class AuthService {
-  // In-memory store for OTPs (for development; in production, use Redis or DB with expiry)
-  private otpStore = new Map<string, { code: string; expiresAt: Date }>();
-  private forgotPasswordStore = new Map<
-    string,
-    { code: string; expiresAt: Date; verified?: boolean }
-  >();
-  private accountAttempts = new Map<
-    string,
-    { count: number; lastAttempt: Date }
-  >();
-  private ipAttempts = new Map<string, { count: number; lastAttempt: Date }>();
-  private otpAttempts = new Map<
-    string,
-    { count: number; lockedUntil?: Date }
-  >();
+  // Keyed cache namespaces — all entries carry an explicit TTL so they expire
+  // automatically without any housekeeping. Swap the global CacheModule store
+  // to Redis (cache-manager-ioredis-yet) in app.module.ts when scaling out;
+  // nothing here needs to change.
+  private static readonly NS_OTP = 'auth:otp:';
+  private static readonly NS_FP = 'auth:fp:';
+  private static readonly NS_ACC = 'auth:acc:';
+  private static readonly NS_IP = 'auth:ip:';
+  private static readonly NS_OTP_ATT = 'auth:otpatt:';
+
+  // TTLs in milliseconds (cache-manager v5+ uses ms)
+  private static readonly TTL_OTP_MS = 5 * 60 * 1000;      // 5 min
+  private static readonly TTL_FP_MS = 10 * 60 * 1000;     // 10 min
+  private static readonly TTL_ATT_MS = 15 * 60 * 1000;    // 15 min
+  private static readonly TTL_OTP_LOCK_MS = 15 * 60 * 1000; // 15 min lock
 
   constructor(
     private prisma: PrismaService,
@@ -60,6 +63,7 @@ export class AuthService {
     private notifications: NotificationsService,
     private mailService: MailService,
     private configService: ConfigService,
+    @Inject(CACHE_MANAGER) private cache: Cache,
   ) {}
 
   private getAttemptsKey(email: string): string {
@@ -68,11 +72,11 @@ export class AuthService {
 
   private async handleProgressiveDelay(email: string, ip: string) {
     const emailKey = this.getAttemptsKey(email);
-    const accountAttempt = this.accountAttempts.get(emailKey);
-    const ipAttempt = this.ipAttempts.get(ip);
+    const accountAttempt = await this.cache.get<{ count: number }>(AuthService.NS_ACC + emailKey);
+    const ipAttempt = await this.cache.get<{ count: number }>(AuthService.NS_IP + ip);
 
-    const accountCount = accountAttempt?.count || 0;
-    const ipCount = ipAttempt?.count || 0;
+    const accountCount = accountAttempt?.count ?? 0;
+    const ipCount = ipAttempt?.count ?? 0;
     const maxCount = Math.max(accountCount, ipCount);
 
     if (maxCount === 0) return;
@@ -91,32 +95,30 @@ export class AuthService {
     }
   }
 
-  private recordLoginFailure(email: string, ip: string) {
+  private async recordLoginFailure(email: string, ip: string) {
     const emailKey = this.getAttemptsKey(email);
 
-    // Track per-account attempts
-    const accAttempt = this.accountAttempts.get(emailKey) || {
-      count: 0,
-      lastAttempt: new Date(),
-    };
-    accAttempt.count += 1;
-    accAttempt.lastAttempt = new Date();
-    this.accountAttempts.set(emailKey, accAttempt);
+    // Track per-account attempts (TTL resets on each failure — intentional,
+    // keeps the window alive as long as the attacker keeps trying)
+    const acc = await this.cache.get<{ count: number }>(AuthService.NS_ACC + emailKey);
+    await this.cache.set(
+      AuthService.NS_ACC + emailKey,
+      { count: (acc?.count ?? 0) + 1 },
+      AuthService.TTL_ATT_MS,
+    );
 
-    // Track per-IP attempts
-    const ipAttempt = this.ipAttempts.get(ip) || {
-      count: 0,
-      lastAttempt: new Date(),
-    };
-    ipAttempt.count += 1;
-    ipAttempt.lastAttempt = new Date();
-    this.ipAttempts.set(ip, ipAttempt);
+    const ip_ = await this.cache.get<{ count: number }>(AuthService.NS_IP + ip);
+    await this.cache.set(
+      AuthService.NS_IP + ip,
+      { count: (ip_?.count ?? 0) + 1 },
+      AuthService.TTL_ATT_MS,
+    );
   }
 
-  private recordLoginSuccess(email: string, ip: string) {
+  private async recordLoginSuccess(email: string, ip: string) {
     const emailKey = this.getAttemptsKey(email);
-    this.accountAttempts.delete(emailKey);
-    this.ipAttempts.delete(ip);
+    await this.cache.del(AuthService.NS_ACC + emailKey);
+    await this.cache.del(AuthService.NS_IP + ip);
   }
 
   private hashToken(token: string): string {
@@ -289,7 +291,7 @@ export class AuthService {
   async login(loginDto: LoginDto, ip = '') {
     const { email, password } = loginDto;
 
-    // Apply progressive delay or throw on locked status
+    // Apply progressive delay (now async — reads from cache)
     await this.handleProgressiveDelay(email, ip);
 
     // Check Admin table first
@@ -301,11 +303,11 @@ export class AuthService {
     if (admin) {
       const isPasswordValid = await bcrypt.compare(password, admin.password);
       if (!isPasswordValid) {
-        this.recordLoginFailure(email, ip);
+        await this.recordLoginFailure(email, ip);
         throw new UnauthorizedException('Incorrect email or password.');
       }
 
-      this.recordLoginSuccess(email, ip);
+      await this.recordLoginSuccess(email, ip);
 
       const token = this.jwtService.sign({
         sub: admin.id,
@@ -332,7 +334,7 @@ export class AuthService {
     });
 
     if (!user) {
-      this.recordLoginFailure(email, ip);
+      await this.recordLoginFailure(email, ip);
       // Run dummy bcrypt check to mitigate timing-based account enumeration
       await bcrypt.compare(
         password,
@@ -342,7 +344,7 @@ export class AuthService {
     }
 
     if (!user.password) {
-      this.recordLoginFailure(email, ip);
+      await this.recordLoginFailure(email, ip);
       // Run dummy bcrypt check to mitigate timing-based account enumeration
       await bcrypt.compare(
         password,
@@ -353,11 +355,11 @@ export class AuthService {
 
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) {
-      this.recordLoginFailure(email, ip);
+      await this.recordLoginFailure(email, ip);
       throw new UnauthorizedException('Incorrect email or password.');
     }
 
-    this.recordLoginSuccess(email, ip);
+    await this.recordLoginSuccess(email, ip);
 
     const tokens = await this.issueTokenPair(user);
 
@@ -376,37 +378,42 @@ export class AuthService {
   }
 
   async googleLogin(googleLoginDto: GoogleLoginDto) {
-    // In production, verify Google token using google-auth-library
-    // const ticket = await client.verifyIdToken({ idToken: token, audience: CLIENT_ID });
-    // const payload = ticket.getPayload();
-    // For demo/dev purposes, we simulate the validation.
-    const { token: dummyToken } = googleLoginDto;
-
-    // Simulating decoding user info from token
-    let name = 'Google User';
-    let email = 'google.user@example.com';
-
-    try {
-      if (dummyToken.includes('@')) {
-        // If they passed email as token for testing
-        email = dummyToken;
-        name = email.split('@')[0];
-      }
-    } catch {
-      throw new BadRequestException('Invalid Google token');
+    const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
+    if (!clientId) {
+      throw new BadRequestException(
+        'Google Sign-In is not configured on this server.',
+      );
     }
 
-    let user = await this.prisma.user.findUnique({
-      where: { email },
-    });
+    // Dynamically import to keep the module lazy — only used in this method.
+    const { OAuth2Client } = await import('google-auth-library');
+    const client = new OAuth2Client(clientId);
+
+    let email: string;
+    let name: string;
+
+    try {
+      const ticket = await client.verifyIdToken({
+        idToken: googleLoginDto.token,
+        audience: clientId,
+      });
+      const payload = ticket.getPayload();
+      if (!payload?.email) {
+        throw new Error('No email in token payload');
+      }
+      email = payload.email;
+      name = payload.name ?? payload.email.split('@')[0];
+    } catch {
+      throw new BadRequestException(
+        'Invalid or expired Google token. Please try signing in again.',
+      );
+    }
+
+    let user = await this.prisma.user.findUnique({ where: { email } });
 
     if (!user) {
       user = await this.prisma.user.create({
-        data: {
-          email,
-          name,
-          provider: 'google',
-        },
+        data: { email, name, provider: 'google' },
       });
       void this.notifications.notifyAdmins(
         'New user registered',
@@ -434,21 +441,23 @@ export class AuthService {
     const { email } = requestOtpDto;
     const emailKey = email.trim().toLowerCase();
 
-    // Check OTP lockout
-    const attempts = this.otpAttempts.get(emailKey);
-    if (attempts && attempts.lockedUntil && attempts.lockedUntil > new Date()) {
-      const minutesLeft = Math.ceil(
-        (attempts.lockedUntil.getTime() - Date.now()) / (60 * 1000),
-      );
+    // Check OTP lockout — presence of this key means the account is locked
+    const lockTtl = await this.cache.get<number>(AuthService.NS_OTP_ATT + emailKey + ':lock');
+    if (lockTtl) {
+      // cache-manager doesn't expose remaining TTL, so we store the expiry timestamp
+      const minutesLeft = Math.max(1, Math.ceil((lockTtl - Date.now()) / 60000));
       throw new BadRequestException(
         `This account is temporarily locked due to too many failed OTP attempts. Try again in ${minutesLeft} minutes.`,
       );
     }
 
     const code = Math.floor(100000 + Math.random() * 900000).toString(); // 6 digit OTP
-    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 min expiry
 
-    this.otpStore.set(emailKey, { code, expiresAt });
+    await this.cache.set(
+      AuthService.NS_OTP + emailKey,
+      { code },
+      AuthService.TTL_OTP_MS,
+    );
 
     const html = `
 <div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f7f9fa; padding: 40px 20px; color: #333333;">
@@ -500,19 +509,23 @@ export class AuthService {
     };
   }
 
-  private incrementOtpAttempts(emailKey: string, baseMessage: string): never {
-    const attempts = this.otpAttempts.get(emailKey);
-    const count = attempts ? attempts.count + 1 : 1;
+  private async incrementOtpAttempts(emailKey: string, baseMessage: string): Promise<never> {
+    const countKey = AuthService.NS_OTP_ATT + emailKey + ':count';
+    const lockKey = AuthService.NS_OTP_ATT + emailKey + ':lock';
+    const current = await this.cache.get<number>(countKey) ?? 0;
+    const count = current + 1;
 
     if (count >= 5) {
-      const lockedUntil = new Date(Date.now() + 15 * 60 * 1000); // 15 min lock
-      this.otpAttempts.set(emailKey, { count, lockedUntil });
+      const lockExpiry = Date.now() + AuthService.TTL_OTP_LOCK_MS;
+      // Store expiry timestamp so requestOtp can compute minutes remaining
+      await this.cache.set(lockKey, lockExpiry, AuthService.TTL_OTP_LOCK_MS);
+      await this.cache.del(countKey);
       throw new BadRequestException(
         'Too many failed attempts. This account has been locked for 15 minutes.',
       );
     }
 
-    this.otpAttempts.set(emailKey, { count });
+    await this.cache.set(countKey, count, AuthService.TTL_OTP_LOCK_MS);
     const remaining = 5 - count;
     throw new BadRequestException(
       `${baseMessage}. ${remaining} attempts remaining before account is locked.`,
@@ -524,34 +537,28 @@ export class AuthService {
     const emailKey = email.trim().toLowerCase();
 
     // Check OTP lockout
-    const attempts = this.otpAttempts.get(emailKey);
-    if (attempts && attempts.lockedUntil && attempts.lockedUntil > new Date()) {
-      const minutesLeft = Math.ceil(
-        (attempts.lockedUntil.getTime() - Date.now()) / (60 * 1000),
-      );
+    const lockTtl = await this.cache.get<number>(AuthService.NS_OTP_ATT + emailKey + ':lock');
+    if (lockTtl) {
+      const minutesLeft = Math.max(1, Math.ceil((lockTtl - Date.now()) / 60000));
       throw new BadRequestException(
         `This account is temporarily locked due to too many failed OTP attempts. Try again in ${minutesLeft} minutes.`,
       );
     }
 
-    const record = this.otpStore.get(emailKey);
+    const record = await this.cache.get<{ code: string }>(AuthService.NS_OTP + emailKey);
 
     if (!record) {
-      this.incrementOtpAttempts(emailKey, 'No OTP request found for this email');
+      await this.incrementOtpAttempts(emailKey, 'No OTP request found for this email');
     }
 
-    if (record.expiresAt < new Date()) {
-      this.otpStore.delete(emailKey);
-      this.incrementOtpAttempts(emailKey, 'OTP has expired');
-    }
-
-    if (record.code !== code) {
-      this.incrementOtpAttempts(emailKey, 'Invalid OTP code');
+    if (record!.code !== code) {
+      await this.incrementOtpAttempts(emailKey, 'Invalid OTP code');
     }
 
     // OTP is valid, remove it and reset attempts
-    this.otpStore.delete(emailKey);
-    this.otpAttempts.delete(emailKey);
+    await this.cache.del(AuthService.NS_OTP + emailKey);
+    await this.cache.del(AuthService.NS_OTP_ATT + emailKey + ':count');
+    await this.cache.del(AuthService.NS_OTP_ATT + emailKey + ':lock');
 
     // Get or create user
     let user = await this.prisma.user.findUnique({
@@ -690,7 +697,11 @@ export class AuthService {
     const code = Math.floor(1000 + Math.random() * 9000).toString(); // 4 digit OTP
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 min expiry
 
-    this.forgotPasswordStore.set(email, { code, expiresAt, verified: false });
+    await this.cache.set(
+      AuthService.NS_FP + email,
+      { code, verified: false },
+      AuthService.TTL_FP_MS,
+    );
 
     // Send email with code
     const html = `
@@ -735,45 +746,42 @@ export class AuthService {
     return { success: true, message: 'Verification code sent to your email.' };
   }
 
-  verifyForgotPassword(dto: ForgotPasswordVerifyDto) {
+  async verifyForgotPassword(dto: ForgotPasswordVerifyDto) {
     const { email, code } = dto;
-    const record = this.forgotPasswordStore.get(email);
+    const record = await this.cache.get<{ code: string; verified: boolean }>(
+      AuthService.NS_FP + email,
+    );
 
     if (!record) {
       throw new BadRequestException(
         'No password reset request found for this email',
       );
-    }
-
-    if (record.expiresAt < new Date()) {
-      this.forgotPasswordStore.delete(email);
-      throw new BadRequestException('Verification code has expired');
     }
 
     if (record.code !== code) {
       throw new BadRequestException('Invalid verification code');
     }
 
-    // Mark as verified but keep it in the store so reset endpoint can check it
-    record.verified = true;
-    this.forgotPasswordStore.set(email, record);
+    // Mark as verified, keep same TTL so the reset step must follow promptly
+    await this.cache.set(
+      AuthService.NS_FP + email,
+      { code, verified: true },
+      AuthService.TTL_FP_MS,
+    );
 
     return { success: true, message: 'Code verified successfully.' };
   }
 
   async resetForgotPassword(dto: ForgotPasswordResetDto) {
     const { email, code, password } = dto;
-    const record = this.forgotPasswordStore.get(email);
+    const record = await this.cache.get<{ code: string; verified: boolean }>(
+      AuthService.NS_FP + email,
+    );
 
     if (!record) {
       throw new BadRequestException(
         'No password reset request found for this email',
       );
-    }
-
-    if (record.expiresAt < new Date()) {
-      this.forgotPasswordStore.delete(email);
-      throw new BadRequestException('Verification code has expired');
     }
 
     if (record.code !== code) {
@@ -798,7 +806,7 @@ export class AuthService {
       data: { password: hashedPassword },
     });
 
-    this.forgotPasswordStore.delete(email);
+    await this.cache.del(AuthService.NS_FP + email);
 
     // Send confirmation email
     const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';

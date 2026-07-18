@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, Suspense, useRef } from "react";
+import React, { useState, Suspense, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import Script from "next/script";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError, apiFetch } from "@/lib/api";
 import { motion, AnimatePresence } from "framer-motion";
@@ -16,16 +17,20 @@ const loginSchema = z.object({
   password: z.string().min(1, "Password is required"),
 });
 
+const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
+
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login, loginWithOtp } = useAuth();
+  const { login, loginWithOtp, loginWithGoogle } = useAuth();
   const [errorMsg, setErrorMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const googleButtonRef = useRef<HTMLDivElement>(null);
 
   // OTP Login States
   const [loginMethod, setLoginMethod] = useState<"password" | "otp">("password");
@@ -112,6 +117,53 @@ function LoginForm() {
     mode: "onChange",
   });
 
+  const redirectTo = searchParams.get("redirect") || "/";
+
+  const handleGoogleSuccess = useCallback(
+    async (response: { credential: string }) => {
+      setGoogleLoading(true);
+      setErrorMsg("");
+      try {
+        await loginWithGoogle(response.credential);
+        sessionStorage.setItem("toast_msg", "Signed in with Google.");
+        sessionStorage.setItem("toast_type", "success");
+        router.push(redirectTo);
+      } catch (err) {
+        setErrorMsg(
+          err instanceof ApiError ? err.message : "Google sign-in failed. Please try again.",
+        );
+      } finally {
+        setGoogleLoading(false);
+      }
+    },
+    [loginWithGoogle, router, redirectTo],
+  );
+
+  // Render Google's official button once the GSI script is ready
+  const initGoogleButton = useCallback(() => {
+    if (!googleButtonRef.current || !GOOGLE_CLIENT_ID) return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const google = (window as any).google;
+    if (!google?.accounts?.id) return;
+    google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleGoogleSuccess,
+    });
+    google.accounts.id.renderButton(googleButtonRef.current, {
+      type: "standard",
+      theme: "outline",
+      size: "large",
+      text: "signin_with",
+      shape: "rectangular",
+      width: googleButtonRef.current.offsetWidth || 400,
+    });
+  }, [handleGoogleSuccess]);
+
+  useEffect(() => {
+    // Re-render button when ref mounts (GSI may already be loaded)
+    initGoogleButton();
+  }, [initGoogleButton]);
+
   const onSubmit = async (values: LoginFormValues) => {
     if (submitting) return;
     setSubmitting(true);
@@ -164,6 +216,29 @@ function LoginForm() {
             OTP Login
           </button>
         </div>
+
+        {/* Google Sign-In */}
+        {GOOGLE_CLIENT_ID && (
+          <>
+            <div className="relative my-4">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-line" />
+              </div>
+              <div className="relative flex justify-center">
+                <span className="bg-white px-3 text-[11px] font-semibold uppercase tracking-widest text-ink-soft">
+                  or continue with
+                </span>
+              </div>
+            </div>
+            <div
+              ref={googleButtonRef}
+              className={`w-full flex justify-center transition-opacity ${googleLoading ? "opacity-50 pointer-events-none" : ""}`}
+            />
+            {googleLoading && (
+              <p className="text-center text-xs text-ink-soft mt-1">Signing in...</p>
+            )}
+          </>
+        )}
 
         {errorMsg && (
           <div className="mb-6 p-4 rounded-xl border border-red-100 bg-red-50 text-xs text-red-700 leading-relaxed font-semibold">
@@ -337,6 +412,15 @@ function LoginForm() {
           <ForgotPasswordModal onClose={() => setShowForgotPassword(false)} />
         )}
       </AnimatePresence>
+
+      {/* Google Identity Services — loaded only on this page */}
+      {GOOGLE_CLIENT_ID && (
+        <Script
+          src="https://accounts.google.com/gsi/client"
+          strategy="afterInteractive"
+          onLoad={initGoogleButton}
+        />
+      )}
     </div>
   );
 }
